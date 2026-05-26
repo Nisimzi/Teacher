@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ניהול שיעורים פרטיים - הכנסות והוצאות</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f0f4f8; margin: 0; padding: 20px; color: #333; }
+        .container { max-width: 800px; margin: 0 auto; background: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        h1 { text-align: center; color: #2c3e50; }
+        .summary-cards { display: flex; gap: 15px; margin-bottom: 20px; }
+        .card { flex: 1; padding: 15px; border-radius: 8px; text-align: center; font-size: 1.2em; font-weight: bold; color: white; }
+        .card.income { background-color: #27ae60; }
+        .card.expense { background-color: #e74c3c; }
+        .card.profit { background-color: #2980b9; }
+        .form-group { display: flex; gap: 10px; margin-bottom: 15px; flex-wrap: wrap; }
+        .form-group input, .form-group select, .form-group button { padding: 10px; border: 1px solid #ccc; border-radius: 6px; font-size: 1em; }
+        .form-group input, .form-group select { flex: 1; min-width: 120px; }
+        .form-group button { background-color: #34495e; color: white; cursor: pointer; border: none; font-weight: bold; width: 100px; }
+        .form-group button:hover { background-color: #2c3e50; }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        th, td { padding: 12px; text-align: right; border-bottom: 1px solid #ddd; }
+        th { background-color: #ecf0f1; }
+        .delete-btn { color: red; cursor: pointer; border: none; background: none; font-weight: bold; }
+        .export-btn { display: block; width: 100%; padding: 10px; background-color: #8e44ad; color: white; text-align: center; border-radius: 6px; text-decoration: none; margin-top: 20px; cursor: pointer; border: none; font-size: 1.1em; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>מעקב שיעורים והוצאות</h1>
+
+        <div class="summary-cards">
+            <div class="card income">הכנסות: <span id="total-income">0</span> ₪</div>
+            <div class="card expense">הוצאות: <span id="total-expense">0</span> ₪</div>
+            <div class="card profit">רווח נקי: <span id="total-profit">0</span> ₪</div>
+        </div>
+
+        <div class="form-group">
+            <select id="type">
+                <option value="income">הכנסה (שיעור פרטי)</option>
+                <option value="expense">הוצאה (עזרים/נסיעות)</option>
+            </select>
+            <input type="text" id="desc" placeholder="תיאור (שם התלמיד / סוג הוצאה)" required>
+            <input type="number" id="amount" placeholder="סכום (₪)" required min="1">
+            <input type="date" id="date" required>
+            <button onclick="addRecord()">הוסף</button>
+        </div>
+
+        <table id="records-table">
+            <thead>
+                <tr>
+                    <th>תאריך</th>
+                    <th>סוג</th>
+                    <th>תיאור</th>
+                    <th>סכום</th>
+                    <th>פעולה</th>
+                </tr>
+            </thead>
+            <tbody id="records-body"></tbody>
+        </table>
+
+        <button class="export-btn" onclick="exportCSV()">ייצא לאקסל (CSV)</button>
+    </div>
+
+    <script>
+        let records = JSON.parse(localStorage.getItem('teacher_records')) || [];
+        document.getElementById('date').valueAsDate = new Date();
+
+        function addRecord() {
+            const type = document.getElementById('type').value;
+            const desc = document.getElementById('desc').value;
+            const amount = parseFloat(document.getElementById('amount').value);
+            const date = document.getElementById('date').value;
+
+            if(!desc || !amount || !date) return alert('נא למלא את כל השדות');
+
+            records.push({ id: Date.now(), type, desc, amount, date });
+            localStorage.setItem('teacher_records', JSON.stringify(records));
+
+            document.getElementById('desc').value = '';
+            document.getElementById('amount').value = '';
+
+            renderRecords();
+        }
+
+        function deleteRecord(id) {
+            records = records.filter(r => r.id !== id);
+            localStorage.setItem('teacher_records', JSON.stringify(records));
+            renderRecords();
+        }
+
+        function renderRecords() {
+            const tbody = document.getElementById('records-body');
+            tbody.innerHTML = '';
+            let income = 0, expense = 0;
+
+            records.sort((a,b) => new Date(b.date) - new Date(a.date)).forEach(record => {
+                if(record.type === 'income') income += record.amount;
+                else expense += record.amount;
+
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td>${record.date.split('-').reverse().join('/')}</td>
+                    <td>${record.type === 'income' ? '🟢 הכנסה' : '🔴 הוצאה'}</td>
+                    <td>${record.desc}</td>
+                    <td>${record.amount} ₪</td>
+                    <td><button class="delete-btn" onclick="deleteRecord(${record.id})">X</button></td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+            document.getElementById('total-income').innerText = income;
+            document.getElementById('total-expense').innerText = expense;
+            document.getElementById('total-profit').innerText = income - expense;
+        }
+
+        function exportCSV() {
+            let csvContent = "data:text/csv;charset=utf-8,%EF%BB%BF";
+            csvContent += "תאריך,סוג,תיאור,סכום\n";
+            records.forEach(r => {
+                csvContent += `${r.date.split('-').reverse().join('/')},${r.type === 'income' ? 'הכנסה' : 'הוצאה'},${r.desc},${r.amount}\n`;
+            });
+            const encodedUri = encodeURI(csvContent);
+            const link = document.createElement("a");
+            link.setAttribute("href", encodedUri);
+            link.setAttribute("download", "teacher_records.csv");
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        renderRecords();
+    </script>
+</body>
+</html>
